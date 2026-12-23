@@ -127,6 +127,7 @@ button{font:inherit;color:inherit}
 .key svg{width:14px;height:14px;fill:currentColor}
 .vol{display:flex;align-items:center;gap:6px;color:#6b5a3c;font-size:12px}
 .vol input{width:96px;accent-color:var(--tinta)}
+.off{display:flex;align-items:center;gap:6px;color:#6b5a3c;font-size:12px}.off select{font:inherit;color:inherit;background:transparent;border:1px solid #6b5a3c66;border-radius:6px;padding:4px 6px}
 .status{text-align:center;font-size:13px;color:#6b5a3c;margin-top:14px;min-height:20px}
 
 /* A música */
@@ -251,6 +252,7 @@ footer a{color:inherit}
             <button class="key" id="next" aria-label="Rádio seguinte"><svg viewBox="0 0 16 16"><path d="M11 2h2v12h-2zM2 2v12l8-6z"/></svg></button>
           </div>
           <label class="vol">Vol. <input type="range" id="vol" min="0" max="1" step="0.01" value="0.8" aria-label="Volume"></label>
+          <label class="off">Desligar <select id="off" aria-label="Desligar a rádio sozinha"><option value="">Não</option><option value="15">15 min</option><option value="30">30 min</option><option value="60">1 hora</option><option value="120">2 horas</option><option value="h12:30">Às 12:30</option><option value="h17:30">Às 17:30</option></select></label>
         </div>
       </div>
       <div class="status" id="statusTxt" role="status">Escolha uma rádio na lista ou rode o botão.</div>
@@ -781,16 +783,34 @@ $("play").onclick = ()=>{
   if(current<0){ playIdx(0); return; }
   if(audio.paused){ if(hls) audio.play(); else playIdx(current); } else { audio.pause(); setStatus("Em pausa", false); if(!hls) stopMeta(); }
 };
+/* desligar sozinha: conta pela hora e não por um só temporizador, para acertar mesmo se o computador adormecer */
+let offAt = 0, offVol = null;
+$("off").onchange = e=>{
+  const v = e.target.value; if(offVol!==null){ audio.volume = offVol; offVol = null; }
+  if(!v){ offAt = 0; }
+  else if(v[0]==="h"){ const [h,m] = v.slice(1).split(":").map(Number), d = new Date(); d.setHours(h,m,0,0); if(d<=new Date()) d.setDate(d.getDate()+1); offAt = +d; }
+  else offAt = Date.now()+v*60000;
+  $("off").title = offAt ? "Desliga-se às "+new Date(offAt).toLocaleTimeString("pt-PT",{hour:"2-digit",minute:"2-digit"}) : "";
+};
+setInterval(()=>{
+  if(!offAt) return;
+  const falta = offAt-Date.now();
+  if(falta>10000) return;
+  if(falta>0){ if(!audio.paused){ if(offVol===null) offVol = audio.volume; audio.volume = offVol*falta/10000; } return; }
+  const tocava = !audio.paused; offAt = 0; $("off").value = ""; $("off").title = "";
+  if(tocava){ clearTimeout(startTimer); playTok++; audio.pause(); setStatus("Desligou-se à hora marcada", false); stopMeta(); }
+  if(offVol!==null){ audio.volume = offVol; offVol = null; }
+}, 500);
 $("next").onclick = ()=>playIdx(current+1);
 $("prev").onclick = ()=>playIdx(current-1);
-$("vol").oninput = e=>{ audio.volume = e.target.value; store.set("rs_vol", +e.target.value); };
+$("vol").oninput = e=>{ offVol = null; audio.volume = e.target.value; store.set("rs_vol", +e.target.value); };
 audio.volume = $("vol").value = store.get("rs_vol", 0.8);
 if("mediaSession" in navigator){
   navigator.mediaSession.setActionHandler("nexttrack", ()=>playIdx(current+1));
   navigator.mediaSession.setActionHandler("previoustrack", ()=>playIdx(current-1));
 }
 document.addEventListener("keydown", e=>{
-  if(e.target.tagName==="INPUT") return;
+  if(/^(INPUT|SELECT)$/.test(e.target.tagName)) return;
   if(e.key==="ArrowRight") playIdx(current+1);
   if(e.key==="ArrowLeft") playIdx(current-1);
   if(e.key===" "){ e.preventDefault(); $("play").click(); }

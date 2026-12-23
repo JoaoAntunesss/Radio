@@ -1,7 +1,7 @@
 /* Rádio da Secretaria — service worker
    Guarda só os ficheiros do próprio site, para a aplicação abrir depressa e poder ser instalada.
    As emissões, a lista de rádios e as capas vêm sempre da internet (não são guardadas). */
-const CACHE = "radio-sec-v1";
+const CACHE = "radio-sec-v2";
 const FICHEIROS = [
   "./", "index.html", "fundo.jpg", "manifest.webmanifest",
   "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-192.png", "icons/maskable-512.png",
